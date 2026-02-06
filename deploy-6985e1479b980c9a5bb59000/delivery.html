@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>JCM Delivery Hub</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="db-sync.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { background-color: #1a1c24; color: white; font-family: sans-serif; -webkit-tap-highlight-color: transparent; }
+        .touch-card { transition: transform 0.1s, background-color 0.2s; }
+        .touch-card:active { transform: scale(0.98); }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+
+        /* Floating Action Button */
+        .fab {
+            position: fixed; bottom: 2rem; right: 2rem;
+            width: 3.5rem; height: 3.5rem;
+            background: #3b82f6; border-radius: 50%;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.5rem; color: white; transition: 0.2s; z-index: 40;
+        }
+        .fab:active { transform: scale(0.90); background: #2563eb; }
+
+        /* Receipt/Evidence Thumbnails */
+        .receipt-thumb { height: 100px; width: 100%; object-fit: cover; border-radius: 0.75rem; border: 1px solid #475569; opacity: 0.7; transition: 0.3s; }
+        .receipt-thumb:hover { opacity: 1; border-color: #3b82f6; }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="processReceipt(this)">
+    <input type="file" id="issueInput" accept="image/*" capture="environment" class="hidden" onchange="processIssuePhoto(this)">
+
+    <header class="bg-[#1e222d] p-4 border-b border-slate-700 flex justify-between items-center shadow-xl z-20 shrink-0">
+        <div class="flex items-center gap-3">
+            <button onclick="goBackAction()" class="w-10 h-10 rounded-xl bg-slate-700 flex items-center justify-center text-slate-300 hover:bg-slate-600 transition" title="Back to Calendar">
+                <i class="fa-solid fa-arrow-left"></i>
+            </button>
+            <div>
+                <h1 class="text-lg md:text-2xl font-black uppercase tracking-tighter text-blue-400 leading-none">Delivery Hub</h1>
+                <p id="current-date-display" class="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">Loading...</p>
+            </div>
+        </div>
+        
+        <button class="lg:hidden flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-xl text-xs font-bold uppercase transition shadow-lg" onclick="toggleMobileView()">
+            <i class="fa-solid fa-circle-info"></i>
+            <span id="mobile-toggle-text">Info</span>
+        </button>
+
+        <div class="flex items-center gap-2 bg-slate-800 p-1.5 rounded-xl border border-slate-700">
+            <button onclick="changeDate(-1)" class="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-white"><i class="fa-solid fa-chevron-left"></i></button>
+            <input type="date" id="date-picker" class="bg-transparent text-white font-bold uppercase outline-none text-center w-28 text-sm cursor-pointer" onchange="renderDeliveries()">
+            <button onclick="changeDate(1)" class="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-white"><i class="fa-solid fa-chevron-right"></i></button>
+        </div>
+    </header>
+
+    <div class="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-3 relative">
+        
+        <aside id="vendor-panel" class="hidden lg:flex bg-[#16181f] border-b lg:border-b-0 lg:border-r border-slate-800 p-4 lg:p-6 flex-col gap-4 overflow-y-auto shrink-0 order-1">
+            <div class="bg-blue-900/10 border border-blue-500/20 p-4 rounded-2xl">
+                <p class="text-blue-400 text-[10px] font-bold uppercase mb-1">Incoming Vendor</p>
+                <h2 id="vendor-name" class="text-xl font-black text-white truncate">--</h2>
+            </div>
+
+            <div id="selected-item-panel" class="hidden bg-[#2d3343] p-4 rounded-2xl border border-slate-700 shadow-lg transition-all">
+                <p class="text-slate-400 text-[10px] font-bold uppercase mb-2 tracking-wider">Selected Detail</p>
+                <h2 id="sel-item-name" class="text-lg font-bold text-white leading-tight mb-2">--</h2>
+                <div class="flex justify-between items-center border-t border-white/5 pt-3">
+                    <p id="sel-item-qty" class="text-sm font-bold text-blue-400">--</p>
+                    <div id="sel-item-status" class="text-[10px] uppercase font-black tracking-widest text-slate-500">--</div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                <div class="bg-slate-800/50 p-3 rounded-xl text-center">
+                    <p class="text-slate-500 text-[9px] font-bold uppercase">Total Items</p>
+                    <p id="total-items" class="text-xl font-bold text-white">0</p>
+                </div>
+                <div class="bg-slate-800/50 p-3 rounded-xl text-center">
+                    <p class="text-slate-500 text-[9px] font-bold uppercase">Received</p>
+                    <p id="received-count" class="text-xl font-bold text-emerald-400">0</p>
+                </div>
+            </div>
+
+            <div class="bg-slate-800/30 p-4 rounded-2xl border border-dashed border-slate-600 text-center relative group">
+                <div id="receipt-placeholder" onclick="document.getElementById('cameraInput').click()">
+                    <div class="w-12 h-12 bg-slate-700 rounded-full flex items-center justify-center mx-auto mb-2 text-slate-400 group-hover:bg-blue-600 group-hover:text-white transition cursor-pointer">
+                        <i class="fa-solid fa-camera text-lg"></i>
+                    </div>
+                    <p class="text-[10px] font-bold uppercase text-slate-500">Snap Receipt</p>
+                </div>
+
+                <div id="receipt-preview-container" class="hidden relative">
+                    <img id="receipt-img" src="" class="receipt-thumb cursor-pointer" onclick="viewImage(this.src)">
+                    <button onclick="deleteReceipt()" class="absolute top-1 right-1 bg-red-600 text-white w-6 h-6 rounded-full text-xs flex items-center justify-center shadow-lg"><i class="fa-solid fa-times"></i></button>
+                    <p class="text-[9px] font-bold uppercase text-emerald-400 mt-2"><i class="fa-solid fa-check-circle mr-1"></i> Saved</p>
+                </div>
+            </div>
+            
+            <button onclick="markAllReceived()" class="w-full py-4 rounded-xl bg-emerald-600/10 text-emerald-400 border border-emerald-600/30 font-black uppercase tracking-widest hover:bg-emerald-600 hover:text-white transition text-xs mt-auto">
+                Receive All Items
+            </button>
+        </aside>
+
+        <main id="list-panel" class="lg:col-span-2 overflow-y-auto p-4 lg:p-6 relative bg-[#1a1c24] order-2 pb-24">
+            <div id="empty-state" class="hidden flex flex-col items-center justify-center h-64 text-slate-600 opacity-50">
+                <i class="fa-solid fa-box-open text-6xl mb-4"></i>
+                <p class="font-bold uppercase tracking-widest text-sm">No items scheduled</p>
+            </div>
+            <div id="delivery-list" class="space-y-3"></div>
+        </main>
+
+        <button onclick="openModal()" class="fab hover:scale-110 active:scale-90">
+            <i class="fa-solid fa-plus"></i>
+        </button>
+    </div>
+
+    <div id="item-modal" class="hidden fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="bg-[#2d3343] w-full max-w-sm rounded-2xl border border-slate-600 shadow-2xl animate-bounce-up">
+            <div class="p-4 border-b border-white/5 flex justify-between items-center bg-slate-800 rounded-t-2xl">
+                <h3 id="modal-title" class="font-bold text-white uppercase tracking-wide">Add Item</h3>
+                <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-700 text-slate-400 hover:text-white"><i class="fa-solid fa-times"></i></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <input type="hidden" id="edit-index" value="-1">
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Vendor Name</label>
+                    <input type="text" id="edit-vendor-name" class="w-full bg-[#1a1c24] border border-slate-600 rounded-lg p-3 text-white focus:border-blue-500 outline-none font-bold" placeholder="Vendor for this delivery">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Item Name</label>
+                    <input type="text" id="item-name" class="w-full bg-[#1a1c24] border border-slate-600 rounded-lg p-3 text-white focus:border-blue-500 outline-none font-bold">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Quantity</label>
+                    <input type="number" id="item-qty" class="w-full bg-[#1a1c24] border border-slate-600 rounded-lg p-3 text-white focus:border-blue-500 outline-none font-bold">
+                </div>
+                <button onclick="saveItem()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-xl uppercase tracking-widest transition shadow-lg mt-2">
+                    Save Item
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="img-viewer" class="hidden fixed inset-0 z-[60] bg-black/95 flex items-center justify-center p-4" onclick="this.classList.add('hidden')">
+        <img id="viewer-img" src="" class="max-w-full max-h-full object-contain rounded-lg">
+        <p class="absolute bottom-10 text-white font-bold uppercase tracking-widest text-xs opacity-50">Tap anywhere to close</p>
+    </div>
+
+    <script>
+        // --- DATA LAYER ---
+        // --- ACTION HISTORY ---
+        let actionHistory = [];
+        
+        function saveState(action, data) {
+            actionHistory.push({
+                action: action,
+                timestamp: new Date().getTime(),
+                data: JSON.parse(JSON.stringify(data)) // Deep copy
+            });
+            // Limit history to last 20 actions
+            if(actionHistory.length > 20) actionHistory.shift();
+        }
+        
+        function goBackAction() {
+            // Updated to return to calendar view in the parent window
+            if (window.parent && window.parent.switchView) {
+                window.parent.switchView('delivery');
+            } else {
+                window.location.href = 'index.html';
+            }
+        }
+
+        function toggleMobileView() {
+            const sidebar = document.getElementById('vendor-panel');
+            const main = document.getElementById('list-panel');
+            const btnText = document.getElementById('mobile-toggle-text');
+
+            if(sidebar.classList.contains('hidden')) {
+                // Show Info (Sidebar)
+                sidebar.classList.remove('hidden');
+                sidebar.classList.add('flex');
+                main.classList.add('hidden');
+                btnText.innerText = "List";
+            } else {
+                // Show List
+                sidebar.classList.add('hidden');
+                sidebar.classList.remove('flex');
+                main.classList.remove('hidden');
+                btnText.innerText = "Info";
+            }
+        }
+        
+        // Check if date is passed via URL parameter
+        const urlParams = new URLSearchParams(window.location.search);
+        let currentDateStr = urlParams.get('date') || new Date().toISOString().split('T')[0];
+        let currentIssueIndex = null; // Tracks which item is getting a photo
+        let deliveries = JSON.parse(localStorage.getItem('jcm_deliveries')) || {};
+        let inventory = JSON.parse(localStorage.getItem('jcm_cats')) || [];
+
+        window.onload = async () => {
+            await fetchGlobalData().then(data => {
+                if(data) {
+                    if(data.deliveries) deliveries = data.deliveries;
+                    if(data.cats) {
+                        inventory = data.cats;
+                        // HARD DELETE: Remove NEW ARRIVALS from inventory
+                        inventory = inventory.filter(c => c.name !== "NEW ARRIVALS");
+                        syncData('jcm_cats', inventory);
+                    }
+                }
+            });
+            document.getElementById('date-picker').value = currentDateStr;
+            renderDeliveries();
+        };
+
+        function changeDate(d) {
+            const date = new Date(document.getElementById('date-picker').value);
+            date.setDate(date.getDate() + d);
+            document.getElementById('date-picker').value = date.toISOString().split('T')[0];
+            renderDeliveries();
+        }
+
+        // --- RENDER ---
+        function renderDeliveries() {
+            currentDateStr = document.getElementById('date-picker').value;
+            // Force browser to parse as local YYYY-MM-DD
+            const [y, m, d] = currentDateStr.split('-').map(Number);
+            const dObj = new Date(y, m - 1, d);
+            
+            document.getElementById('current-date-display').innerText = dObj.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
+            if(!deliveries[currentDateStr]) deliveries[currentDateStr] = { vendor: "No Schedule", items: [] };
+            
+            const data = deliveries[currentDateStr];
+            const list = document.getElementById('delivery-list');
+            
+            // Receipt UI
+            const rContainer = document.getElementById('receipt-preview-container');
+            const rPlace = document.getElementById('receipt-placeholder');
+            
+            if(data.receiptImage) {
+                rContainer.classList.remove('hidden');
+                rPlace.classList.add('hidden');
+                document.getElementById('receipt-img').src = data.receiptImage;
+            } else {
+                rContainer.classList.add('hidden');
+                rPlace.classList.remove('hidden');
+            }
+
+            // List UI
+            list.innerHTML = '';
+            document.getElementById('vendor-name').innerText = data.vendor || "No Schedule";
+            
+            let received = 0;
+            if (data.items.length === 0) {
+                document.getElementById('empty-state').classList.remove('hidden');
+            } else {
+                document.getElementById('empty-state').classList.add('hidden');
+                data.items.forEach((item, idx) => {
+                    if(item.received) received++;
+                    
+                    // Logic for "Issue" State
+                    const hasIssue = item.issueImage || item.flagged;
+                    const cardBorder = hasIssue ? 'border-red-500 bg-red-900/10' : 'border-slate-700 bg-[#2d3343]';
+                    const issueBtnColor = hasIssue ? 'bg-red-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-orange-400';
+                    const issueIcon = item.issueImage ? 'fa-camera' : 'fa-triangle-exclamation';
+
+                    const el = document.createElement('div');
+                    el.className = `touch-card flex items-center justify-between p-3 rounded-xl border ${cardBorder} mb-3 select-none transition-all`;
+                    el.id = `item-card-${idx}`;
+                    el.innerHTML = `
+                        <div class="flex items-center gap-4 flex-1 cursor-pointer" onclick="selectItem(${idx})">
+                            <div class="h-10 w-10 bg-slate-800 rounded-lg flex items-center justify-center font-black text-slate-400 border border-white/5">${item.qty}</div>
+                            <div class="overflow-hidden">
+                                <h3 class="font-bold text-white text-sm uppercase truncate ${item.received ? 'line-through opacity-50' : ''}">${item.name}</h3>
+                                <div class="flex gap-2 mt-1">
+                                    ${item.issueImage ? '<button onclick="event.stopPropagation(); viewImage(\''+item.issueImage+'\')" class="text-[9px] bg-red-600 text-white px-2 rounded-full font-bold uppercase"><i class="fa-solid fa-eye mr-1"></i>View Proof</button>' : ''}
+                                    <span class="text-[9px] font-bold uppercase ${item.received ? 'text-emerald-500' : 'text-orange-400'}">${item.received ? 'Received' : 'Pending'}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 pl-2 border-l border-white/5">
+                            <button onclick="captureIssue(${idx})" class="w-8 h-8 flex items-center justify-center rounded-lg ${issueBtnColor} transition">
+                                <i class="fa-solid ${issueIcon}"></i>
+                            </button>
+
+                            <button ${item.received ? `ondblclick="openModal(${idx})"` : `onclick="openModal(${idx})" `} class="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-800 text-slate-400 ${item.received ? 'opacity-50 hover:text-red-400 cursor-not-allowed' : 'hover:text-blue-400'}" title="${item.received ? 'Double click to edit delivered item' : 'Edit item'}">
+                                <i class="fa-solid fa-pen"></i>
+                            </button>
+
+                            <button onclick="deleteItem(${idx})" class="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-800 text-slate-400 hover:bg-red-500 hover:text-white transition">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+
+                            <div onclick="toggleItem(${idx})" class="w-8 h-8 flex items-center justify-center rounded-full border-2 ${item.received ? 'border-emerald-500 bg-emerald-500 text-black' : 'border-slate-600'} cursor-pointer">
+                                <i class="fa-solid fa-check ${item.received ? '' : 'hidden'}"></i>
+                            </div>
+                        </div>
+                    `;
+                    list.appendChild(el);
+                });
+            }
+            
+            document.getElementById('total-items').innerText = data.items.length;
+            document.getElementById('received-count').innerText = received;
+        }
+
+        // --- ACTIONS ---
+        function selectItem(idx) {
+            const item = deliveries[currentDateStr].items[idx];
+            const panel = document.getElementById('selected-item-panel');
+            
+            // Populate Data
+            document.getElementById('sel-item-name').innerText = item.name;
+            document.getElementById('sel-item-qty').innerText = "Qty: " + item.qty;
+            
+            const statusEl = document.getElementById('sel-item-status');
+            if(item.received) {
+                statusEl.innerText = "RECEIVED";
+                statusEl.className = "text-[10px] uppercase font-black tracking-widest text-emerald-400";
+            } else {
+                statusEl.innerText = "PENDING";
+                statusEl.className = "text-[10px] uppercase font-black tracking-widest text-orange-400";
+            }
+
+            // Visual Selection
+            document.querySelectorAll('.touch-card').forEach(el => el.classList.remove('ring-2', 'ring-blue-500', 'bg-slate-700'));
+            const card = document.getElementById(`item-card-${idx}`);
+            if(card) card.classList.add('ring-2', 'ring-blue-500', 'bg-slate-700');
+
+            // Show Panel
+            panel.classList.remove('hidden');
+            
+            // Mobile Handling: Show sidebar if on mobile
+            if(window.innerWidth < 1024) {
+                const sidebar = document.getElementById('vendor-panel');
+                if(sidebar.classList.contains('hidden')) toggleMobileView();
+            }
+        }
+
+        function toggleItem(idx) {
+            const item = deliveries[currentDateStr].items[idx];
+            // Save state for undo
+            saveState('markReceived', {
+                index: idx,
+                previousState: item.received
+            });
+            if(item.received) {
+                if(confirm("Uncheck item? (Stock is NOT automatically removed)")) {
+                    item.received = false;
+                    save();
+                } else {
+                    // Undo because user cancelled
+                    actionHistory.pop();
+                }
+            } else {
+                item.received = true;
+                addToInventory(item.name, parseInt(item.qty));
+                save();
+            }
+            // If the item was selected, re-select it to update status in sidebar
+            const panel = document.getElementById('selected-item-panel');
+            if(!panel.classList.contains('hidden')) selectItem(idx);
+        }
+
+        function deleteItem(idx) {
+            if(confirm("Delete this item from the list?")) {
+                // Save deleted item for undo
+                const deletedItem = { ...deliveries[currentDateStr].items[idx] };
+                saveState('deleteItem', {
+                    item: deletedItem,
+                    index: idx
+                });
+                deliveries[currentDateStr].items.splice(idx, 1);
+                save();
+            }
+        }
+
+        // --- ISSUE CAMERA LOGIC ---
+        function captureIssue(idx) {
+            currentIssueIndex = idx;
+            // Trigger the hidden camera input for issues
+            document.getElementById('issueInput').click();
+        }
+
+        function processIssuePhoto(input) {
+            if(input.files && input.files[0] && currentIssueIndex !== null) {
+                compressAndSave(input.files[0], (base64Img) => {
+                    // Save image to the specific item
+                    deliveries[currentDateStr].items[currentIssueIndex].issueImage = base64Img;
+                    deliveries[currentDateStr].items[currentIssueIndex].flagged = true; // Auto-flag
+                    save();
+                    alert("Proof of issue saved!");
+                });
+            }
+            input.value = ''; // Reset input
+        }
+
+        // --- RECEIPT CAMERA LOGIC ---
+        function processReceipt(input) {
+            if(input.files && input.files[0]) {
+                compressAndSave(input.files[0], (base64Img) => {
+                    deliveries[currentDateStr].receiptImage = base64Img;
+                    save();
+                });
+            }
+        }
+
+        function deleteReceipt() {
+            if(confirm("Delete receipt photo?")) {
+                delete deliveries[currentDateStr].receiptImage;
+                save();
+            }
+        }
+
+        // --- IMAGE UTILS ---
+        function compressAndSave(file, callback) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    // Resize to max 600px to save storage space
+                    const MAX_W = 600;
+                    const scale = MAX_W / img.width;
+                    canvas.width = MAX_W;
+                    canvas.height = img.height * scale;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    // Compress to JPEG 50%
+                    callback(canvas.toDataURL('image/jpeg', 0.5));
+                }
+                img.src = e.target.result;
+            }
+            reader.readAsDataURL(file);
+        }
+
+        function viewImage(src) {
+            document.getElementById('viewer-img').src = src;
+            document.getElementById('img-viewer').classList.remove('hidden');
+        }
+
+        // --- MODAL (ADD/EDIT) ---
+        function openModal(idx = -1) {
+            const modal = document.getElementById('item-modal');
+            const hiddenIdx = document.getElementById('edit-index');
+
+            hiddenIdx.value = idx;
+            modal.classList.remove('hidden');
+
+            // Populate Vendor Name (Global for this date)
+            document.getElementById('edit-vendor-name').value = deliveries[currentDateStr].vendor || "";
+
+            if(idx > -1) {
+                const item = deliveries[currentDateStr].items[idx];
+                document.getElementById('modal-title').innerText = "Edit Item";
+                document.getElementById('item-name').value = item.name;
+                document.getElementById('item-qty').value = item.qty;
+            } else {
+                document.getElementById('modal-title').innerText = "Add Item";
+                document.getElementById('item-name').value = "";
+                document.getElementById('item-qty').value = "";
+            }
+            document.getElementById('item-name').focus();
+        }
+
+        function closeModal() { document.getElementById('item-modal').classList.add('hidden'); }
+
+        function saveItem() {
+            const idx = parseInt(document.getElementById('edit-index').value);
+            const name = document.getElementById('item-name').value;
+            const qty = document.getElementById('item-qty').value;
+            const vendor = document.getElementById('edit-vendor-name').value;
+            
+            if(!name || !qty) return alert("Required fields missing");
+
+            // Save Vendor (Global)
+            deliveries[currentDateStr].vendor = vendor;
+
+            if(idx > -1) {
+                // Editing existing item - save old data for undo
+                const oldItem = { ...deliveries[currentDateStr].items[idx] };
+                saveState('editItem', {
+                    item: oldItem,
+                    index: idx
+                });
+                deliveries[currentDateStr].items[idx].name = name;
+                deliveries[currentDateStr].items[idx].qty = qty;
+            } else {
+                // Adding new item
+                saveState('addItem', { item: { name, qty, received: false, flagged: false } });
+                deliveries[currentDateStr].items.push({ name, qty, received: false, flagged: false });
+            }
+            save();
+            closeModal();
+        }
+
+        // --- SHARED UTILS ---
+        function addToInventory(name, qty) {
+            // Function disabled - items are only tracked in delivery, not auto-added to inventory
+            // This prevents automatic "NEW ARRIVALS" category creation
+            console.log(`Received: ${name} (${qty})`);
+        }
+
+        function save() {
+            syncData('jcm_deliveries', deliveries);
+            renderDeliveries();
+        }
+
+        function markAllReceived() {
+            if(confirm("Confirm ALL items?")) {
+                deliveries[currentDateStr].items.forEach(i => {
+                    if(!i.received) { i.received = true; addToInventory(i.name, parseInt(i.qty)); }
+                });
+                save();
+            }
+        }
+    </script>
+</body>
+</html>

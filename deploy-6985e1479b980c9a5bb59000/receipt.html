@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JCM Data Hub | AI Receipt Scanner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script src="db-sync.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { background-color: #1a1f2e; color: white; font-family: 'Inter', sans-serif; margin: 0; overflow-x: hidden; }
+        .dash-card { background-color: #242b3d; border-radius: 2rem; padding: 3rem 2rem; border: 1px solid #334155; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2rem; transition: transform 0.2s; }
+        .glow-btn { background: linear-gradient(135deg, #0ea5e9 0%, #2dd4bf 100%); padding: 1rem 2.5rem; border-radius: 0.75rem; font-weight: 800; text-transform: uppercase; font-size: 0.85rem; color: white; border: none; cursor: pointer; box-shadow: 0 10px 25px -5px rgba(14, 165, 233, 0.4); }
+        .scan-line { position: absolute; top: 0; left: 0; width: 100%; height: 4px; background: #38bdf8; box-shadow: 0 0 20px #38bdf8; animation: scan 2.5s infinite; display: none; z-index: 10; }
+        @keyframes scan { 0% { top: 0%; } 100% { top: 100%; } }
+        .sheet-row { border-bottom: 1px solid #334155; transition: background 0.2s; cursor: pointer; }
+        .sheet-row:hover { background: rgba(56, 189, 248, 0.05); }
+        .editable-input { background: #0f172a; color: #38bdf8; border: 1px solid #334155; padding: 6px 10px; border-radius: 0.5rem; width: 100%; font-family: monospace; font-size: 0.85rem; outline: none; }
+        #dashboard-view, #records-view, #scanner-view, #file-viewer { display: none; }
+        #dashboard-view { display: flex; }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <div id="dashboard-view" class="max-w-6xl mx-auto flex flex-col items-center justify-center min-h-screen p-6">
+        <div class="mb-12 text-center">
+            <h1 class="text-5xl font-black italic uppercase tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-sky-400 to-teal-400">JCM Data Hub</h1>
+            <p class="text-slate-400 font-medium tracking-widest mt-2 uppercase text-[10px]">Verified Price Extraction</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-12 w-full max-w-4xl">
+            <div class="dash-card"><i class="fa-solid fa-folder-open text-7xl text-sky-500/80"></i><button onclick="showRecords()" class="glow-btn">Check Records</button></div>
+            <div class="dash-card"><i class="fa-solid fa-camera text-7xl text-teal-500/80"></i><button onclick="showScanner()" class="glow-btn">New Scan</button></div>
+        </div>
+    </div>
+
+    <div id="records-view" class="max-w-6xl mx-auto p-10">
+        <div class="flex items-center gap-6 mb-12">
+            <button onclick="showDashboard()" class="w-12 h-12 flex items-center justify-center bg-slate-800 rounded-full hover:bg-slate-700 transition"><i class="fa-solid fa-arrow-left"></i></button>
+            <h2 class="text-4xl font-black uppercase italic tracking-tighter">Saved Sheets</h2>
+        </div>
+        <div class="bg-[#242b3d] rounded-[2.5rem] overflow-hidden border border-slate-700 shadow-2xl" id="records-list"></div>
+    </div>
+
+    <div id="scanner-view" class="max-w-6xl mx-auto p-6">
+        <div class="flex items-center justify-between mb-8">
+            <div class="flex items-center gap-4">
+                <button onclick="showDashboard()" class="w-12 h-12 flex items-center justify-center bg-slate-800 rounded-full"><i class="fa-solid fa-arrow-left"></i></button>
+                <h1 class="text-3xl font-black uppercase italic">Scan Extraction</h1>
+            </div>
+            <div id="status" class="text-[10px] font-black text-sky-400 bg-sky-400/10 px-6 py-2 rounded-full border border-sky-400/30 uppercase tracking-widest">AI Standby</div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div class="bg-[#242b3d] p-8 rounded-[2.5rem] border border-slate-700 shadow-xl">
+                <div id="drop-area" class="border-2 border-dashed border-slate-600 rounded-2xl p-10 text-center cursor-pointer mb-8 hover:border-sky-400 transition">
+                    <input type="file" id="file-input" class="hidden" accept="image/*">
+                    <i class="fa-solid fa-cloud-arrow-up text-6xl text-sky-400 mb-4"></i>
+                    <p class="text-lg font-bold uppercase tracking-widest">Upload Receipt</p>
+                </div>
+                <div class="relative h-[28rem] bg-slate-900 rounded-2xl overflow-hidden flex items-center justify-center border border-slate-800">
+                    <div id="scan-line" class="scan-line"></div>
+                    <img id="preview-img" class="max-h-full hidden object-contain">
+                    <span id="placeholder" class="text-slate-700 font-black opacity-30">NO IMAGE</span>
+                </div>
+            </div>
+            <div class="bg-[#242b3d] p-8 rounded-[2.5rem] border border-slate-700 flex flex-col gap-6 shadow-xl">
+                <div class="grid grid-cols-2 gap-4">
+                    <input type="text" id="meta-ref" placeholder="Ref #" class="w-full bg-slate-900 rounded-xl p-4 text-sky-400 font-mono outline-none">
+                    <input type="date" id="meta-date" class="w-full bg-slate-900 rounded-xl p-4 text-white outline-none">
+                </div>
+                
+                <div class="bg-slate-900/50 rounded-2xl p-6 border border-slate-800 shadow-inner">
+                    <div class="flex justify-between items-center mb-5">
+                        <h3 class="text-[11px] uppercase font-black text-slate-400 tracking-widest">Separated Items</h3>
+                        <span id="item-count" class="text-[11px] bg-cyan-900 text-cyan-300 px-4 py-1 rounded-full font-black">0 ITEMS</span>
+                    </div>
+                    <div id="scanner-items-list" class="space-y-3 max-h-[18rem] overflow-y-auto pr-2"></div>
+                    <button onclick="addItem()" class="w-full mt-4 py-3 border border-dashed border-slate-700 rounded-xl text-[10px] uppercase font-bold text-slate-500 hover:text-sky-400 transition">
+                        <i class="fa-solid fa-plus-circle mr-2"></i> Add Item
+                    </button>
+                </div>
+                <button id="save-btn" onclick="saveToRecords()" class="glow-btn w-full py-6 text-2xl">Save Final Sheet</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="file-viewer" class="max-w-6xl mx-auto p-10">
+        <div class="flex items-center justify-between mb-8">
+            <div class="flex items-center gap-6">
+                <button onclick="showRecords()" class="w-12 h-12 flex items-center justify-center bg-slate-800 rounded-full hover:bg-slate-700 shadow-lg"><i class="fa-solid fa-arrow-left"></i></button>
+                <h2 id="viewer-filename" class="text-3xl font-black italic uppercase text-white tracking-tighter"></h2>
+            </div>
+            <button id="download-btn" class="bg-emerald-600 px-10 py-4 rounded-2xl font-black uppercase text-sm flex items-center gap-3 shadow-xl hover:bg-emerald-500 transition"><i class="fa-solid fa-file-csv text-xl"></i> Export CSV</button>
+        </div>
+        <div class="bg-white p-10 rounded-[3rem] text-black shadow-2xl overflow-x-auto border-[12px] border-slate-100">
+            <table class="w-full border-collapse">
+                <thead>
+                    <tr class="bg-slate-100 font-black uppercase text-[11px] tracking-widest text-slate-600">
+                        <th class="border p-5 text-left w-16">QTY</th>
+                        <th class="border p-5 text-left">SKU Description (Full Name)</th>
+                        <th class="border p-5 text-right w-32">Unit Price</th>
+                        <th class="border p-5 text-right w-40">Amount</th>
+                    </tr>
+                </thead>
+                <tbody id="viewer-body" class="text-base font-semibold"></tbody>
+                <tfoot>
+                    <tr class="font-black text-3xl"><td colspan="3" class="p-6 text-right border-t-4 border-slate-100 uppercase tracking-tighter">Total Net Due:</td><td id="viewer-total" class="p-6 text-right text-cyan-600 border-t-4 border-slate-100">₱0.00</td></tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        let savedRecords = JSON.parse(localStorage.getItem('jcm_receipts')) || [];
+        let currentItems = []; 
+        let isScanning = false;
+
+        fetchGlobalData().then(data => {
+            if (data && data.receipts) {
+                savedRecords = data.receipts;
+                if (document.getElementById('records-view').style.display === 'block') {
+                    renderRecords();
+                }
+            }
+        });
+
+        function showDashboard() { hideAll(); document.getElementById('dashboard-view').style.display = 'flex'; }
+        function showScanner() { hideAll(); document.getElementById('scanner-view').style.display = 'block'; document.getElementById('meta-date').valueAsDate = new Date(); }
+        function showRecords() { hideAll(); document.getElementById('records-view').style.display = 'block'; renderRecords(); }
+        function hideAll() { ['dashboard-view', 'records-view', 'scanner-view', 'file-viewer'].forEach(v => document.getElementById(v).style.display = 'none'); }
+
+        function renderRecords() {
+            const container = document.getElementById('records-list');
+            container.innerHTML = savedRecords.length ? '' : '<p class="p-32 text-center text-slate-700 italic font-black text-xl uppercase tracking-[0.5em] opacity-20">No Sheets Found</p>';
+            savedRecords.forEach((r, i) => {
+                const div = document.createElement('div');
+                div.className = 'grid grid-cols-12 p-8 sheet-row items-center border-b border-slate-800';
+                div.innerHTML = `<div class="col-span-1 text-emerald-400 text-4xl" onclick="openFile(${i})"><i class="fa-solid fa-file-excel"></i></div>
+                    <div class="col-span-5 font-black uppercase italic text-2xl pl-6 tracking-tighter" onclick="openFile(${i})">${r.ref}.sheet</div>
+                    <div class="col-span-3 text-slate-400 font-black text-lg" onclick="openFile(${i})">${r.date}</div>
+                    <div class="col-span-3 text-right flex justify-end gap-10">
+                        <button onclick="downloadRecord(savedRecords[${i}])" class="text-cyan-400 text-3xl hover:scale-125 transition"><i class="fa-solid fa-download"></i></button>
+                        <button onclick="deleteRecord(${i})" class="text-red-500 text-3xl hover:scale-125 transition"><i class="fa-solid fa-trash"></i></button>
+                    </div>`;
+                container.appendChild(div);
+            });
+        }
+
+        function openFile(i) {
+            hideAll(); const r = savedRecords[i];
+            document.getElementById('file-viewer').style.display = 'block';
+            document.getElementById('viewer-filename').innerText = r.ref + ".sheet";
+            renderViewerTable(r.items);
+        }
+
+        function renderViewerTable(items) {
+            const tbody = document.getElementById('viewer-body');
+            tbody.innerHTML = '';
+            let total = 0;
+            items.forEach((item) => {
+                const price = parseFloat(item.unitPrice) || 0;
+                const rowTotal = item.qty * price; // CALCULATE TOTAL FROM UNIT PRICE
+                total += rowTotal;
+                tbody.innerHTML += `<tr>
+                    <td class="border p-5 text-center bg-slate-50">${item.qty}</td>
+                    <td class="border p-5 font-bold">${item.description}</td>
+                    <td class="border p-5 text-right font-mono italic">₱${price.toFixed(2)}</td>
+                    <td class="border p-5 text-right font-black text-xl">₱${rowTotal.toFixed(2)}</td>
+                </tr>`;
+            });
+            document.getElementById('viewer-total').innerText = "₱" + total.toFixed(2);
+        }
+
+        // --- NEW EXTRACTION LOGIC: CAPTURE UNIT PRICE ONLY ---
+        async function performAI(src) {
+            const status = document.getElementById('status');
+            const scanLine = document.getElementById('scan-line');
+            scanLine.style.display = 'block';
+            status.innerText = "Extracting Qty & Unit Price...";
+            isScanning = true;
+            currentItems = [];
+
+            try {
+                const worker = await Tesseract.createWorker('eng');
+                await worker.setParameters({ tessedit_pageseg_mode: '6' });
+
+                const { data: { text } } = await worker.recognize(src);
+                await worker.terminate();
+
+                const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 4);
+                let buffer = "";
+
+                lines.forEach(line => {
+                    buffer += " " + line;
+
+                    // NEW REGEX: Match (Qty) then (Description) then STOP at (First Decimal Price)
+                    // It ignores any prices that appear after the first one (the Amount column).
+                    const match = buffer.match(/(\d+)\s+([A-Z0-9\s\-\/\.]{4,})\s+.*?(\d+[\.,]\d{1,2})/); 
+
+                    if (match) {
+                        const qty = parseInt(match[1]);
+                        const unitPrice = parseFloat(match[3].replace(',', '.'));
+                        const desc = match[2].trim().replace(/\s{2,}/g, ' ').toUpperCase();
+
+                        // Safety filter: Ignore high totals or header rows
+                        if (qty > 0 && qty < 40 && unitPrice > 0 && !desc.includes("SUBTOTAL")) {
+                            currentItems.push({
+                                qty: qty,
+                                description: desc,
+                                unitPrice: unitPrice // Only capture the unit price column
+                            });
+                        }
+                        buffer = ""; // Flush buffer for next item
+                    }
+                });
+
+                const refMatch = text.match(/\b\d{10,}\b/);
+                if (refMatch) document.getElementById('meta-ref').value = refMatch[0];
+
+                isScanning = false;
+                renderScannerList(); 
+                status.innerText = `Found ${currentItems.length} verified items`;
+            } catch (e) { status.innerText = "Error - Retry Image"; isScanning = false; }
+            scanLine.style.display = 'none';
+        }
+
+        function renderScannerList() {
+            const listEl = document.getElementById('scanner-items-list');
+            const countEl = document.getElementById('item-count');
+            listEl.innerHTML = '';
+            countEl.innerText = `${currentItems.length} ITEMS`;
+            currentItems.forEach((item, i) => {
+                listEl.innerHTML += `
+                    <div class="flex gap-2 items-center bg-slate-900 p-3 rounded-xl border border-slate-800 shadow-inner">
+                        <input type="number" value="${item.qty}" class="editable-input w-16 font-black" onchange="updateItem(${i}, 'qty', this.value)">
+                        <input type="text" value="${item.description}" class="editable-input font-bold uppercase" onchange="updateItem(${i}, 'description', this.value)">
+                        <input type="number" step="0.01" value="${item.unitPrice.toFixed(2)}" class="editable-input w-24 text-right italic" onchange="updateItem(${i}, 'unitPrice', this.value)">
+                        <button onclick="removeItem(${i})" class="text-red-400 hover:text-red-200 transition px-2 text-lg"><i class="fa-solid fa-circle-xmark"></i></button>
+                    </div>`;
+            });
+        }
+
+        function addItem() { currentItems.push({ qty: 1, description: "NEW MANUAL SKU", unitPrice: 0.00 }); renderScannerList(); }
+        function updateItem(i, f, v) { if(f === 'qty') currentItems[i].qty = parseInt(v); else if(f === 'unitPrice') currentItems[i].unitPrice = parseFloat(v); else currentItems[i].description = v.toUpperCase(); }
+        function removeItem(i) { currentItems.splice(i, 1); renderScannerList(); }
+
+        function saveToRecords() {
+            if (isScanning) return alert("System still scanning...");
+            const ref = document.getElementById('meta-ref').value, date = document.getElementById('meta-date').value;
+            if(!ref || !date) return alert("Ref # and Date required");
+            savedRecords.unshift({ ref, date, items: JSON.parse(JSON.stringify(currentItems)), id: Date.now() });
+            syncData('jcm_receipts', savedRecords);
+            showRecords();
+        }
+
+        function downloadRecord(r) {
+            let csv = "data:text/csv;charset=utf-8,Quantity,Description,Unit Price,Total\n";
+            r.items.forEach(it => {
+                const total = (it.qty * it.unitPrice).toFixed(2); // Calculate Total for CSV export
+                csv += `${it.qty},"${it.description}",${it.unitPrice.toFixed(2)},${total}\n`;
+            });
+            const link = document.createElement("a"); link.setAttribute("href", encodeURI(csv)); link.setAttribute("download", `${r.ref}.csv`); document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        }
+
+        function deleteRecord(i) { if(confirm("Permanently delete sheet?")) { savedRecords.splice(i, 1); syncData('jcm_receipts', savedRecords); renderRecords(); } }
+
+        document.getElementById('drop-area').onclick = () => document.getElementById('file-input').click();
+        document.getElementById('file-input').onchange = (e) => {
+            const f = e.target.files[0];
+            if(f) {
+                const r = new FileReader();
+                r.onload = (ev) => {
+                    document.getElementById('preview-img').src = ev.target.result;
+                    document.getElementById('preview-img').classList.remove('hidden');
+                    document.getElementById('placeholder').classList.add('hidden');
+                    performAI(ev.target.result);
+                };
+                r.readAsDataURL(f);
+            }
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Network Security Check</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { 
+            /* Space background */
+            background: url('https://images.unsplash.com/photo-1506318137071-a8e063b4b4bf?q=80&w=2070&auto=format&fit=crop') no-repeat center center fixed;
+            background-size: cover; 
+            height: 100vh; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            font-family: sans-serif;
+        }
+        .wifi-login-card { 
+            background: rgba(15, 23, 42, 0.85); 
+            backdrop-filter: blur(10px); 
+            border-radius: 12px; 
+            padding: 2.5rem; 
+            width: 380px; 
+            text-align: center; 
+            color: white; 
+            border: 1px solid rgba(255,255,255,0.1); 
+        }
+    </style>
+</head>
+<body>
+    <div class="wifi-login-card">
+        <h2 class="text-lg font-bold mb-6 tracking-wide">Sign In | WIFI5-SOFT</h2>
+        <p class="text-orange-400 text-xs mb-8 uppercase font-black leading-relaxed">Please ensure you are connected to the<br>Local Network to check WiFi settings.</p>
+        <button onclick="enterAdmin()" class="bg-[#00a884] hover:bg-[#008f6f] transition-colors text-white font-bold p-3 rounded w-full uppercase text-xs">Verify & Enter Dashboard</button>
+    </div>
+    <script>
+        function enterAdmin() {
+            // Simplified to open the base admin URL
+            window.location.href = "http://10.0.0.1/admin";
+        }
+    </script>
+</body>
+</html>

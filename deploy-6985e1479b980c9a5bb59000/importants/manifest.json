@@ -1,0 +1,20 @@
+{
+  "name": "JCM Store Hub",
+  "short_name": "Smartket",
+  "start_url": "index.html", 
+  "display": "standalone",
+  "background_color": "#1a1c24",
+  "theme_color": "#1a1c24",
+  "icons": [
+    {
+      "src": "JCM STORE.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "JCM STORE.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

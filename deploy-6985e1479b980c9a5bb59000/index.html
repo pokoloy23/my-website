@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>JCM Store Hub | Global Manager</title>
+  <link rel="manifest" href="manifest.json">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="db-sync.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap');
+    
+    body { background-color: #1a1c24; color: white; font-family: 'Inter', sans-serif; overflow: hidden; margin: 0; }
+    
+    #sidebar { transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); z-index: 100; }
+    #sidebar-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(3px); z-index: 90; display: none; opacity: 0; transition: opacity 0.3s ease; }
+    #sidebar-overlay.active { display: block; opacity: 1; }
+    
+    .fade-in { animation: fadeIn .35s ease both; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px);} to { opacity: 1; transform: translateY(0);} }
+    
+    .card-style { background-color: #2d3343; border-radius: 1.5rem; overflow: hidden; border: 1px solid #3b4460; transition: all 0.3s ease; }
+    
+    .btn-back { width: 45px; height: 45px; background: #334155; border-radius: 50%; display: flex; align-items: center; justify-content: center; transition: 0.2s; cursor: pointer; }
+    .btn-back:hover { background: #475569; transform: translateX(-3px); }
+    
+    .auth-container { display: flex; align-items: center; justify-content: center; gap: 6rem; width: 100%; padding: 2rem; margin: auto; min-height: 100vh; }
+    .main-logo-circle { width: 350px; height: 350px; border-radius: 50%; border: 10px solid #000; overflow: hidden; background: #1e222d; display: flex; align-items: center; justify-content: center; margin-bottom: 1.5rem; outline: 3px solid #111; }
+    .main-logo-circle img { width: 85%; height: auto; }
+    
+    .auth-card { background-color: #1e222d; border-radius: 2rem; padding: 3rem 2.5rem; width: 100%; max-width: 420px; box-shadow: 0 15px 50px rgba(0,0,0,0.5); border: 1px solid #2d3343; }
+    
+    .input-field { 
+        background-color: #F9FAFB; 
+        color: #111827; 
+        border-radius: 0.5rem; 
+        padding: 1rem; 
+        width: 100%; 
+        outline: none; 
+        border: 1px solid #E5E7EB; 
+        font-size: 1rem; 
+        margin-bottom: 1.25rem; 
+        transition: 0.2s;
+    }
+    .input-field:focus { border-color: #10B981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1); }
+    
+    .btn-submit { 
+        background-color: #00a884; 
+        color: white; 
+        font-weight: 800; 
+        padding: 1rem; 
+        border-radius: 0.5rem; 
+        width: 100%; 
+        transition: 0.3s; 
+        margin-top: 1rem; 
+        text-transform: uppercase;
+        font-size: 0.9rem;
+    }
+    .btn-submit:hover { background-color: #008f6f; }
+
+    .chart-container { height: 400px; background: #111; border: 1px solid #334155; border-radius: 12px; position: relative; margin-bottom: 2rem; padding: 25px; }
+    .sales-table { width: 100%; font-size: 0.7rem; border-collapse: collapse; }
+    .sales-table td { padding: 12px 8px; border-bottom: 1px solid #1e293b; color: #cbd5e1; }
+    
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; text-align: center; }
+    .calendar-day { padding: 25px 15px; background: #3d4b63; border-radius: 12px; font-size: 1rem; font-weight: bold; cursor: pointer; transition: 0.2s; color: #cbd5e1; border: 1px solid transparent; }
+    .calendar-day:hover { background: #4a5568; color: white; transform: translateY(-2px); border-color: #00a884; }
+    .has-delivery { border: 2px solid #00a884 !important; color: #00a884; background: rgba(0, 168, 132, 0.1); }
+    
+    .delivery-table { width: 100%; border-collapse: collapse; }
+    .table-input { background: transparent; color: white; width: 100%; outline: none; font-size: 0.9rem; padding: 5px; }
+    .border-v { border-left: 1px solid #334155; border-right: 1px solid #334155; }
+
+    .password-wrapper { position: relative; width: 100%; }
+    .toggle-password { position: absolute; right: 15px; top: 18px; color: #6B7280; cursor: pointer; font-size: 1rem; }
+    .toggle-password:hover { color: #10B981; }
+  </style>
+</head>
+<body>
+
+  <div id="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+  <div id="auth-section" class="auth-container">
+      <div class="logo-section text-center">
+          <div class="main-logo-circle"><img src="JCM STORE.png"></div>
+          <h1 class="text-4xl font-black italic text-blue-500 uppercase tracking-tighter">Smartket</h1>
+      </div>
+      
+      <div id="login-card" class="auth-card fade-in">
+          <h2 class="text-lg font-bold mb-6 text-white uppercase italic tracking-wider">Log In Access</h2>
+          <input type="email" id="lemail" placeholder="Email Address" class="input-field">
+          
+          <div class="password-wrapper">
+              <input type="password" id="lpass" placeholder="Password" class="input-field">
+              <i class="fa-solid fa-eye toggle-password" onclick="togglePasswordVisibility('lpass', this)"></i>
+          </div>
+
+          <div class="flex justify-between items-center mb-6 px-1">
+              <div class="flex items-center gap-2">
+                  <input type="checkbox" id="rememberMe" class="w-4 h-4 accent-emerald-500 rounded bg-gray-700 border-gray-600">
+                  <label for="rememberMe" class="text-xs text-slate-400 cursor-pointer font-bold">Remember Me</label>
+              </div>
+              <span onclick="toggleAuth('forgot')" class="text-xs text-blue-400 cursor-pointer hover:text-blue-300 font-bold uppercase tracking-wide">Forgot Password?</span>
+          </div>
+
+          <p id="login-error" class="text-red-500 text-xs font-bold text-center mb-2 hidden uppercase tracking-wide"><i class="fa-solid fa-circle-exclamation mr-1"></i> Invalid Email or Password</p>
+          <button id="login-btn" onclick="validateAndLogin()" class="btn-submit">Enter Hub</button>
+          <div class="text-center text-xs font-bold text-slate-500 mt-6 cursor-pointer uppercase tracking-widest hover:text-white transition" onclick="toggleAuth('signup')">Need an account? Sign Up</div>
+      </div>
+
+      <div id="signup-card" class="auth-card hidden fade-in">
+          <h2 class="text-lg font-bold mb-6 text-white uppercase italic tracking-wider">Create Account</h2>
+          <div class="grid grid-cols-2 gap-4">
+              <input type="text" id="fname" placeholder="First Name" class="input-field">
+              <input type="text" id="lname" placeholder="Last Name" class="input-field">
+          </div>
+          <input type="email" id="semail" placeholder="Email Address" class="input-field">
+          
+          <div class="password-wrapper">
+              <input type="password" id="spass" placeholder="Password" class="input-field">
+              <i class="fa-solid fa-eye toggle-password" onclick="togglePasswordVisibility('spass', this)"></i>
+          </div>
+
+          <button onclick="validateAndSignUp()" class="btn-submit">Sign Up</button>
+          <div class="text-center text-xs font-bold text-slate-500 mt-6 cursor-pointer uppercase tracking-widest hover:text-white transition" onclick="toggleAuth('login')">Already have an account? Log In</div>
+      </div>
+
+      <div id="forgot-card" class="auth-card hidden fade-in">
+          <h2 class="text-lg font-bold mb-2 text-white uppercase italic tracking-wider">Reset Password</h2>
+          <p class="text-xs text-slate-400 mb-6 font-bold uppercase tracking-wide">Enter your email to receive a recovery code.</p>
+          
+          <div id="forgot-step-1">
+              <input type="email" id="femail" placeholder="Enter Account Email" class="input-field">
+              <button onclick="initiateReset()" class="btn-submit">Send Code</button>
+          </div>
+
+          <div id="forgot-step-2" class="hidden">
+              <input type="text" id="fcode" placeholder="Enter 4-Digit Code" class="input-field text-center tracking-widest font-mono text-xl font-bold">
+              
+              <div class="password-wrapper">
+                  <input type="password" id="fnewpass" placeholder="New Password" class="input-field">
+                  <i class="fa-solid fa-eye toggle-password" onclick="togglePasswordVisibility('fnewpass', this)"></i>
+              </div>
+
+              <button onclick="confirmReset()" class="btn-submit">Change Password</button>
+          </div>
+
+          <div class="text-center text-xs font-bold text-slate-500 mt-6 cursor-pointer uppercase tracking-widest hover:text-white transition" onclick="toggleAuth('login')">Back to Login</div>
+      </div>
+  </div>
+
+  <div id="app-section" class="hidden h-screen w-full flex flex-col">
+    <div id="sidebar" class="fixed inset-y-0 left-0 w-72 bg-[#1e222d] transform -translate-x-full border-r border-slate-800 p-8 shadow-2xl z-50">
+      <div class="mb-12"><span class="font-black text-2xl text-blue-500 italic uppercase tracking-tighter">Smartket Hub</span></div>
+      
+      <ul id="sidebar-menu-list" class="space-y-8">
+        </ul>
+
+      <ul class="mt-8 space-y-4">
+        <li class="pt-6 border-t border-slate-700">
+            <div class="text-slate-500 text-[10px] uppercase font-black mb-4 tracking-[0.2em] px-1 italic">Settings & Hub</div>
+            <ul class="space-y-6 pl-2">
+                <li onclick="switchView('account')" class="cursor-pointer text-blue-400 hover:text-white transition text-sm font-bold flex items-center gap-4"><i class="fa-solid fa-user-shield w-5 text-center"></i> Account Sec</li>
+            </ul>
+        </li>
+        <li onclick="logout()" class="text-red-500 hover:text-red-400 font-black cursor-pointer mt-8 flex items-center gap-4 uppercase text-sm tracking-wide transition"><i class="fa-solid fa-power-off w-8"></i> Logout</li>
+      </ul>
+    </div>
+
+    <div class="flex-grow flex flex-col min-w-0">
+      <nav class="bg-[#2d3343] p-4 flex justify-between items-center border-b border-slate-700 shadow-md z-40">
+        <div class="flex items-center gap-4">
+          <button onclick="toggleSidebar()" class="text-2xl hover:text-blue-500 transition text-slate-300"><i class="fa-solid fa-bars"></i></button>
+          <h1 id="view-title" class="font-black uppercase tracking-widest text-sm italic text-white">Inventory Manager</h1>
+        </div>
+        <div id="user-display" class="text-xs font-black text-blue-400 uppercase tracking-tighter italic"></div>
+      </nav>
+
+      <main class="flex-grow relative overflow-y-auto bg-[#1a1c24]">
+        <iframe id="main-frame" class="absolute inset-0 w-full h-full border-none" src="about:blank"></iframe>
+
+        <div id="sales-view" class="hidden fade-in space-y-6 p-8">
+            <div class="flex items-center gap-6 mb-8">
+                <div onclick="switchView('inventory')" class="btn-back"><i class="fa-solid fa-chevron-left text-xs"></i></div>
+                <h1 class="text-4xl font-black uppercase tracking-tighter italic">Combined Analysis</h1>
+            </div>
+            <div class="chart-container">
+                <div id="graph-watermark" class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.03] text-[8vw] font-black uppercase pointer-events-none text-center w-full">SMARTKET</div>
+                <canvas id="liveSalesChart"></canvas>
+            </div>
+            <div class="bg-[#2d3343] p-8 rounded-3xl border border-[#3b4460] flex justify-between items-center shadow-xl">
+                <h3 class="text-slate-400 uppercase font-bold text-xs tracking-[0.2em] italic">Net Combined Profit</h3>
+                <p id="sales-grand-total" class="text-emerald-400 font-black text-5xl tracking-tighter italic"></p>
+            </div>
+            <div id="sales-tables-grid" class="grid grid-cols-1 md:grid-cols-4 gap-6 mt-8"></div>
+        </div>
+
+        <div id="account-view" class="hidden h-full flex flex-col items-center justify-center p-8 fade-in">
+            <div class="bg-[#1e222d] p-10 rounded-3xl border border-slate-700 shadow-2xl w-full max-w-lg">
+                <h2 class="text-xl font-black mb-8 text-blue-400 uppercase italic tracking-wide">Account Security</h2>
+                
+                <div class="space-y-6">
+                    <div class="password-wrapper">
+                        <input type="password" id="currPass" placeholder="Current Password" class="input-field mb-0 text-lg">
+                        <i class="fa-solid fa-eye toggle-password top-4" onclick="togglePasswordVisibility('currPass', this)"></i>
+                    </div>
+
+                    <div class="password-wrapper">
+                        <input type="password" id="newPass" placeholder="New Password" class="input-field mb-0 text-lg">
+                        <i class="fa-solid fa-eye toggle-password top-4" onclick="togglePasswordVisibility('newPass', this)"></i>
+                    </div>
+
+                    <div class="password-wrapper">
+                        <input type="password" id="confirmNewPass" placeholder="Confirm New Password" class="input-field mb-0 text-lg">
+                        <i class="fa-solid fa-eye toggle-password top-4" onclick="togglePasswordVisibility('confirmNewPass', this)"></i>
+                    </div>
+
+                    <button onclick="updateUserPassword()" class="btn-submit !mt-4 !py-4 text-sm tracking-wide shadow-lg shadow-emerald-900/20">Update Password</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="delivery-view" class="hidden h-full flex flex-col items-center justify-center p-8 fade-in">
+            <div class="bg-[#2d3343] p-10 rounded-3xl border border-slate-700 shadow-2xl w-full max-w-4xl">
+                <div class="flex justify-between items-center mb-8">
+                     <h2 class="text-xl font-black text-blue-400 uppercase italic tracking-wide">Delivery Calendar</h2>
+                     <p class="text-xs text-slate-500 font-bold uppercase">Select a day to manage deliveries</p>
+                </div>
+                <div class="calendar-grid" id="calendar-grid"></div>
+            </div>
+        </div>
+        
+        <div id="delivery-hub-view" class="hidden h-full rounded-3xl overflow-hidden border border-slate-700 shadow-2xl"><iframe id="delivery-hub-frame" class="w-full h-full" src="about:blank"></iframe></div>
+        <div id="wifi-view" class="hidden h-full flex flex-col rounded-3xl border border-slate-700 overflow-hidden shadow-2xl bg-[#1a1c24]"><iframe id="wifi-frame" class="flex-grow w-full" src="about:blank"></iframe></div>
+        <div id="receipt-view" class="hidden h-full rounded-3xl overflow-hidden border border-slate-700 shadow-2xl"><iframe id="receipt-frame" class="w-full h-full" src="receipt.html"></iframe></div>
+        <div id="napbox-view" class="hidden h-full rounded-3xl overflow-hidden border border-slate-700 shadow-2xl"><iframe id="napbox-frame" class="w-full h-full" src="napbox.html"></iframe></div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    function togglePasswordVisibility(inputId, icon) {
+        const input = document.getElementById(inputId);
+        if (input.type === "password") { input.type = "text"; icon.classList.remove('fa-eye'); icon.classList.add('fa-eye-slash'); } 
+        else { input.type = "password"; icon.classList.remove('fa-eye-slash'); icon.classList.add('fa-eye'); }
+    }
+
+    const menuConfig = [
+        { id: 'inventory', label: 'Inventory', icon: 'fa-boxes-stacked', color: 'hover:text-blue-400', src: 'inventory.html' },
+        { id: 'sales', label: 'Global Analytics', icon: 'fa-chart-bar', color: 'hover:text-blue-400' },
+        { id: 'receipt', label: 'Scanner', icon: 'fa-receipt', color: 'hover:text-blue-400', src: 'receipt.html' },
+        { id: 'napbox', label: 'NAP Manager', icon: 'fa-network-wired', color: 'hover:text-blue-400', src: 'napbox.html' },
+        // UPDATED: Points to delivery view directly
+        { id: 'delivery', label: 'Delivery Manager', icon: 'fa-truck-fast', color: 'hover:text-emerald-400' },
+        { id: 'wifi', label: 'Network Admin', icon: 'fa-wifi', color: 'text-orange-400 hover:text-orange-300', src: 'wifi.html' }
+    ];
+
+    let users = JSON.parse(localStorage.getItem('jcm_users')) || [];
+    let deliveries = JSON.parse(localStorage.getItem('jcm_deliveries')) || {};
+    let sourceCats = JSON.parse(localStorage.getItem('jcm_cats')) || [];
+    let currentUser = null, salesChartInstance = null;
+    let recoveryEmail = null;
+
+    window.onload = async () => { 
+        await fetchGlobalData().then(data => {
+            if(data) {
+                if(data.users) users = data.users;
+                if(data.deliveries) deliveries = data.deliveries;
+                if(data.cats) sourceCats = data.cats;
+            }
+        });
+
+        renderSidebar();
+        const savedEmail = localStorage.getItem('jcm_remembered_email');
+        if(savedEmail) { document.getElementById('lemail').value = savedEmail; document.getElementById('rememberMe').checked = true; }
+    };
+
+    function renderSidebar() {
+        const list = document.getElementById('sidebar-menu-list');
+        list.innerHTML = menuConfig.map(item => `
+            <li onclick="switchView('${item.id}')" class="cursor-pointer font-bold flex items-center gap-4 ${item.color} transition pl-2 border-l-2 border-transparent hover:border-blue-500 py-1">
+                <div class="w-8 flex justify-center"><i class="fa-solid ${item.icon}"></i></div> ${item.label}
+            </li>
+        `).join('');
+    }
+
+    function toggleSidebar() {
+        const sidebar = document.getElementById('sidebar'), overlay = document.getElementById('sidebar-overlay');
+        sidebar.classList.toggle('-translate-x-full');
+        overlay.classList.toggle('active');
+    }
+
+    function switchView(v) {
+        ['main-frame', 'sales-view', 'account-view', 'delivery-view', 'delivery-hub-view', 'wifi-view', 'receipt-view', 'napbox-view'].forEach(id => {
+            const el = document.getElementById(id);
+            if(el) el.classList.add('hidden');
+        });
+
+        const config = menuConfig.find(m => m.id === v);
+        
+        let targetId;
+        if (v === 'sales') targetId = 'sales-view';
+        else if (v === 'account') targetId = 'account-view';
+        else if (v === 'delivery') targetId = 'delivery-view'; // Show calendar
+        else if (v === 'inventory') targetId = 'main-frame';
+        else targetId = v + '-view';
+        
+        const el = document.getElementById(targetId);
+        if(el) el.classList.remove('hidden');
+        
+        if (config && config.src && v !== 'delivery') {
+            const frameId = v === 'inventory' ? 'main-frame' : v + '-frame';
+            const frame = document.getElementById(frameId);
+            if(frame) frame.src = config.src; 
+        }
+
+        if (v === 'sales') renderGlobalAnalytics();
+        if (v === 'delivery') renderCalendar();
+        
+        document.getElementById('view-title').innerText = v.toUpperCase().replace('_', ' ');
+        if(!document.getElementById('sidebar').classList.contains('-translate-x-full')) toggleSidebar();
+    }
+
+    /* --- DELIVERY CONNECT --- */
+    function renderCalendar() { 
+        // Need to ensure deliveries are fresh from local storage
+        deliveries = JSON.parse(localStorage.getItem('jcm_deliveries')) || {};
+        
+        const grid = document.getElementById('calendar-grid'); 
+        grid.innerHTML = ''; 
+        
+        // For simplicity, checking current month's days. 
+        // In a real app, you would match YYYY-MM-DD keys.
+        // Here we just use days 1-31 and check if *any* key in deliveries ends with -DD matches.
+        
+        // Actually, to match the delivery.html logic properly, let's just make days 1-31 clickable
+        // and check against the current month constructed date string.
+        const today = new Date();
+        const year = today.getFullYear();
+        const month = String(today.getMonth() + 1).padStart(2, '0');
+
+        for(let i = 1; i <= 31; i++) { 
+            const dayStr = String(i).padStart(2, '0');
+            const dateKey = `${year}-${month}-${dayStr}`;
+            const hasData = deliveries[dateKey] && deliveries[dateKey].items && deliveries[dateKey].items.length > 0;
+            const isMarked = hasData ? 'has-delivery' : ''; 
+            
+            grid.innerHTML += `<div class="calendar-day ${isMarked}" onclick="openEditor(${i})">${i}</div>`; 
+        } 
+    }
+
+    function openEditor(day) {
+        // 1. Calculate the date string (YYYY-MM-DD) for the selected day
+        const today = new Date();
+        const targetDate = new Date(today.getFullYear(), today.getMonth(), day);
+        // Using local time formatted manually to avoid timezone shifts
+        const year = targetDate.getFullYear();
+        const month = String(targetDate.getMonth() + 1).padStart(2, '0');
+        const dayStr = String(targetDate.getDate()).padStart(2, '0');
+        const dateStr = `${year}-${month}-${dayStr}`;
+
+        // 2. Hide Calendar, Show Delivery Hub Frame
+        document.getElementById('delivery-view').classList.add('hidden');
+        document.getElementById('delivery-hub-view').classList.remove('hidden');
+
+        // 3. Load the specific date into the iframe
+        const frame = document.getElementById('delivery-hub-frame');
+        frame.src = `delivery.html?date=${dateStr}`;
+        
+        // 4. Update Header Title
+        document.getElementById('view-title').innerText = `DELIVERY: ${dateStr}`;
+    }
+
+    /* --- ANALYTICS --- */
+    function renderGlobalAnalytics() {
+        const grid = document.getElementById('sales-tables-grid'); grid.innerHTML = '';
+        let labels = [], costs = [], revs = [];
+        let totalProfit = 0;
+
+        sourceCats.forEach(cat => {
+            const name = cat.name.toUpperCase();
+            const cost = (cat.items || []).reduce((acc, i) => acc + (i.stock * (i.boughtPrice || 0)), 0);
+            const rev = (cat.items || []).reduce((acc, i) => acc + (i.stock * (i.sellingPrice || 0)), 0);
+            totalProfit += (rev - cost);
+            labels.push(name); costs.push(cost); revs.push(rev);
+            grid.innerHTML += `<div class="card-style p-6 bg-slate-800/40"><h3 class="text-[10px] uppercase text-blue-400 font-bold tracking-widest mb-4">${name}</h3><table class="sales-table"><tbody><tr><td class="italic text-slate-500 text-[9px]">INVESTMENT</td><td class="font-mono">₱${cost.toLocaleString()}</td></tr><tr><td class="italic text-white text-[9px]">REVENUE</td><td class="font-mono text-emerald-400">₱${rev.toLocaleString()}</td></tr></tbody></table></div>`;
+        });
+        document.getElementById('sales-grand-total').innerText = "₱" + totalProfit.toLocaleString();
+        initChart(labels, costs, revs);
+    }
+
+    function initChart(l, c, r) {
+        const ctx = document.getElementById('liveSalesChart').getContext('2d');
+        if (salesChartInstance) salesChartInstance.destroy();
+        salesChartInstance = new Chart(ctx, { type: 'bar', data: { labels: l, datasets: [{ label: 'Investment', data: c, backgroundColor: '#334155', borderRadius: 6 }, { label: 'Selling Value', data: r, backgroundColor: '#3b82f6', borderRadius: 6 }] }, options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8', font: {family: 'Inter'} } }, x: { grid: { display: false }, ticks: { color: '#cbd5e1', font: {family: 'Inter', weight: 'bold'} } } }, plugins: { legend: { display: false } } } });
+    }
+
+    /* --- AUTH --- */
+    function validateAndLogin() {
+        const email = document.getElementById('lemail').value.trim(), pass = document.getElementById('lpass').value.trim();
+        const remember = document.getElementById('rememberMe').checked;
+        const btn = document.getElementById('login-btn');
+        const err = document.getElementById('login-error');
+
+        // Reset UI
+        err.classList.add('hidden');
+        btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-2"></i> Verifying...';
+        btn.disabled = true;
+        btn.classList.add('opacity-70', 'cursor-not-allowed');
+
+        setTimeout(() => {
+            const userByEmail = users.find(u => u.email === email) || (email === "admin");
+            
+            if (!userByEmail) {
+                document.getElementById('login-card').classList.add('shake');
+                err.innerText = "Email not found"; 
+                err.classList.remove('hidden');
+                setTimeout(() => document.getElementById('login-card').classList.remove('shake'), 500);
+            } else {
+                const user = users.find(u => u.email === email && u.pass === pass);
+                if (user || (email === "admin" && pass === "admin")) {
+                    if(remember) localStorage.setItem('jcm_remembered_email', email); else localStorage.removeItem('jcm_remembered_email');
+                    currentUser = user || { fname: "Admin", email: "admin", pass: "admin" };
+                    enterApp(currentUser.fname);
+                } else { 
+                    document.getElementById('login-card').classList.add('shake'); 
+                    err.innerText = "Incorrect Password";
+                    err.classList.remove('hidden');
+                    setTimeout(() => document.getElementById('login-card').classList.remove('shake'), 500);
+                }
+            }
+            // Restore button
+            btn.innerHTML = 'Enter Hub';
+            btn.disabled = false;
+            btn.classList.remove('opacity-70', 'cursor-not-allowed');
+        }, 800); // Fake network delay for better UX
+    }
+    
+    function toggleAuth(view) {
+        ['login-card', 'signup-card', 'forgot-card'].forEach(id => document.getElementById(id).style.display = 'none');
+        document.getElementById(view + '-card').style.display = 'block';
+    }
+
+    function initiateReset() {
+        const email = document.getElementById('femail').value.trim();
+        const userExists = users.find(u => u.email === email) || (email === "admin");
+        if (userExists) {
+            recoveryEmail = email;
+            alert(`[SIMULATION]\nAn email has been sent to ${email}.\n\nYOUR RECOVERY CODE IS: 1234`);
+            document.getElementById('forgot-step-1').classList.add('hidden');
+            document.getElementById('forgot-step-2').classList.remove('hidden');
+        } else { alert("No account found with this email."); }
+    }
+
+    function confirmReset() {
+        const code = document.getElementById('fcode').value.trim();
+        const newPass = document.getElementById('fnewpass').value.trim();
+        if (code === "1234" && newPass) {
+            if (recoveryEmail !== "admin") {
+                const userIdx = users.findIndex(u => u.email === recoveryEmail);
+                if (userIdx !== -1) { users[userIdx].pass = newPass; syncData('jcm_users', users); }
+            }
+            alert("Password updated successfully!"); toggleAuth('login');
+            document.getElementById('femail').value = ''; document.getElementById('fcode').value = ''; document.getElementById('fnewpass').value = '';
+            document.getElementById('forgot-step-1').classList.remove('hidden'); document.getElementById('forgot-step-2').classList.add('hidden');
+        } else { alert("Invalid Code or Password empty."); }
+    }
+
+    function enterApp(n) { document.getElementById('auth-section').classList.add('hidden'); document.getElementById('app-section').classList.remove('hidden'); document.getElementById('user-display').innerText="Active: "+n; switchView('inventory'); }
+    function logout() { location.reload(); }
+    function validateAndSignUp() { const f = document.getElementById('fname').value, e = document.getElementById('semail').value, p = document.getElementById('spass').value; if(f && e && p) { users.push({fname: f, email: e, pass: p}); syncData('jcm_users', users); toggleAuth('login'); } }
+    
+    function updateUserPassword() {
+        const curr = document.getElementById('currPass').value, n1 = document.getElementById('newPass').value, n2 = document.getElementById('confirmNewPass').value;
+        if (curr !== currentUser.pass) { alert("Wrong password."); return; }
+        if (n1 !== n2) { alert("Match failure."); return; }
+        const idx = users.findIndex(u => u.email === currentUser.email);
+        if (idx !== -1) { users[idx].pass = n1; syncData('jcm_users', users); }
+        currentUser.pass = n1; alert("Password changed.");
+    }
+</script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('service-worker.js')
+        .then((reg) => console.log('Service Worker Registered!', reg.scope))
+        .catch((err) => console.log('Service Worker Registration Failed:', err));
+    });
+  }
+</script>
+</body>
+</html>

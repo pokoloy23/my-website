@@ -1,0 +1,576 @@
+<script>
+    if (window.self === window.top) {
+        window.location.replace('index.html');
+    }
+</script>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>JCM Inventory</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="db-sync.js"></script>
+  <style>
+    body { background-color: #1a1c24; color: white; font-family: sans-serif; overflow-x: hidden; }
+    
+    /* Animations */
+    .fade-in { animation: fadeIn .35s ease both; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px);} to { opacity: 1; transform: translateY(0);} }
+    
+    /* Cards */
+    .card-style { background-color: #2d3343; border-radius: 1.5rem; overflow: hidden; border: 1px solid #3b4460; transition: all 0.3s ease; }
+    .card-style:hover { transform: translateY(-3px); border-color: #3b82f6; }
+    
+    /* Buttons */
+    .btn-back { width: 45px; height: 45px; background: #334155; border-radius: 50%; display: flex; align-items: center; justify-content: center; transition: 0.2s; cursor: pointer; }
+    .btn-back:hover { background: #475569; transform: translateX(-3px); }
+    
+    .btn-icon { width: 32px; height: 32px; background: rgba(0,0,0,0.5); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #94a3b8; transition: 0.2s; }
+    .btn-icon:hover { background: #3b82f6; color: white; }
+    .btn-icon.danger:hover { background: #ef4444; color: white; }
+
+    /* Inputs */
+    .input-field { background-color: #1f2937; color: white; border: 1px solid #374151; border-radius: 0.5rem; padding: 0.8rem; width: 100%; outline: none; margin-bottom: 1rem; }
+    .input-field:focus { border-color: #3b82f6; }
+    
+    /* Modal Backdrop */
+    .modal-bg { background-color: rgba(0, 0, 0, 0.85); backdrop-filter: blur(5px); }
+    
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #1a1c24; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+  </style>
+</head>
+<body class="p-8">
+
+    <div id="inventory-view" class="fade-in">
+        
+        <section id="categories-view">
+            <div class="flex justify-between items-center mb-10">
+                <div>
+                    <h2 class="text-3xl font-black uppercase tracking-tighter">Inventory Categories</h2>
+                    <p class="text-xs text-slate-500 font-bold uppercase tracking-widest mt-1">Manage your store assets</p>
+                </div>
+                <div class="flex gap-4">
+                    <button onclick="openTrashBin()" class="bg-red-600/40 border border-red-500 px-6 py-3 rounded-xl font-bold text-xs uppercase hover:bg-red-600 transition shadow-lg">
+                        <i class="fa-solid fa-trash mr-2"></i> Trash
+                    </button>
+                    <button onclick="openGlobalAnalytics()" class="bg-indigo-600 px-6 py-3 rounded-xl font-bold text-xs uppercase hover:bg-indigo-500 transition shadow-lg">
+                        <i class="fa-solid fa-chart-pie mr-2"></i> Profit Analysis
+                    </button>
+                    <button onclick="openCatModal()" class="bg-blue-600 px-6 py-3 rounded-xl font-bold text-xs uppercase hover:bg-blue-500 transition shadow-lg">
+                        <i class="fa-solid fa-plus mr-2"></i> New Category
+                    </button>
+                </div>
+            </div>
+            <div id="categories-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8"></div>
+        </section>
+
+        <section id="products-view" class="hidden">
+            <div class="flex justify-between items-center mb-8">
+                <div class="flex items-center gap-6">
+                    <button onclick="backToCategories()" class="btn-back"><i class="fa-solid fa-chevron-left text-white"></i></button>
+                    <div>
+                        <h2 id="active-cat-name" class="text-4xl font-black uppercase tracking-tighter"></h2>
+                        <p class="text-xs text-slate-500 font-bold uppercase tracking-widest mt-1">Viewing Items</p>
+                    </div>
+                </div>
+                <div class="flex gap-4">
+                    <button onclick="switchView('sales')" class="bg-indigo-600 px-6 py-3 rounded-xl font-bold text-xs uppercase hover:bg-indigo-500 transition shadow-lg">
+                        <i class="fa-solid fa-chart-simple mr-2"></i> Category Chart
+                    </button>
+                    <button onclick="openProdModal()" class="bg-emerald-600 px-6 py-3 rounded-xl font-bold text-xs uppercase hover:bg-emerald-500 transition shadow-lg">
+                        <i class="fa-solid fa-plus mr-2"></i> Add Item
+                    </button>
+                </div>
+            </div>
+            <div id="products-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"></div>
+        </section>
+    </div>
+
+    <div id="sales-view" class="hidden fade-in space-y-6">
+        <div class="flex items-center gap-6 mb-6">
+            <div onclick="returnFromAnalytics()" class="btn-back"><i class="fa-solid fa-chevron-left text-white"></i></div>
+            <h1 id="sales-cat-title" class="text-4xl font-black uppercase tracking-tighter"></h1>
+        </div>
+        <div class="chart-container">
+            <canvas id="liveSalesChart"></canvas>
+        </div>
+        <div class="bg-[#2d3343] p-6 rounded-2xl border border-[#3b4460] flex justify-between items-center shadow-xl">
+            <h3 class="text-slate-400 uppercase font-bold text-sm tracking-widest">Total Projected Profit</h3>
+            <p id="sales-grand-total" class="text-emerald-400 font-black text-3xl tracking-tighter italic"></p>
+        </div>
+        <div id="sales-tables-grid" class="grid grid-cols-1 md:grid-cols-4 gap-6 mt-6"></div>
+    </div>
+
+    <div id="cat-modal" class="hidden fixed inset-0 modal-bg z-50 flex items-center justify-center">
+        <div class="bg-[#1e222d] p-8 rounded-2xl w-96 border border-slate-700 shadow-2xl relative">
+            <button onclick="closeModal('cat-modal')" class="absolute top-4 right-4 text-slate-500 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            <h3 id="cat-modal-title" class="text-xl font-bold uppercase mb-6 text-blue-400">Add Category</h3>
+            
+            <label class="text-[10px] font-bold text-slate-500 uppercase mb-1 block">Category Name</label>
+            <input id="new-cat-name" type="text" placeholder="e.g. CHIPS" class="input-field">
+            
+            <label class="text-[10px] font-bold text-slate-500 uppercase mb-1 block">Cover Image URL</label>
+            <input id="new-cat-img" type="text" placeholder="https://..." class="input-field">
+            
+            <button onclick="saveCategory()" class="w-full bg-blue-600 py-3 rounded-xl font-bold text-xs uppercase hover:bg-blue-500 transition shadow-lg mt-2">Save Category</button>
+        </div>
+    </div>
+
+    <div id="prod-modal" class="hidden fixed inset-0 modal-bg z-50 flex items-center justify-center">
+        <div class="bg-[#1e222d] p-8 rounded-2xl w-96 border border-slate-700 shadow-2xl relative">
+            <button onclick="closeModal('prod-modal')" class="absolute top-4 right-4 text-slate-500 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            <h3 id="prod-modal-title" class="text-xl font-bold uppercase mb-6 text-emerald-400">Add Item</h3>
+            
+            <div class="bg-slate-800/50 p-3 rounded-lg mb-4 border border-slate-600 border-dashed">
+                <label class="text-[9px] font-bold text-emerald-400 uppercase mb-1 block">
+                    <i class="fa-solid fa-truck-fast mr-1"></i> Quick Import from Delivery
+                </label>
+                <select id="delivery-import" onchange="importFromDelivery()" class="w-full bg-[#1a1c24] text-white text-xs border border-slate-600 rounded p-2 outline-none">
+                    <option value="">-- Select Recently Arrived Item --</option>
+                </select>
+            </div>
+            <label class="text-[10px] font-bold text-slate-500 uppercase mb-1 block">Item Name</label>
+            <input id="prod-name" type="text" placeholder="Item Name" class="input-field">
+            
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="text-[10px] font-bold text-slate-500 uppercase mb-1 block">Buy Price</label>
+                    <input id="prod-buy" type="number" placeholder="0.00" class="input-field">
+                </div>
+                <div>
+                    <label class="text-[10px] font-bold text-slate-500 uppercase mb-1 block">Sell Price</label>
+                    <input id="prod-sell" type="number" placeholder="0.00" class="input-field">
+                </div>
+            </div>
+            
+            <label class="text-[10px] font-bold text-slate-500 uppercase mb-1 block">Stock Quantity</label>
+            <input id="prod-stock" type="number" placeholder="0" class="input-field">
+            
+            <label class="text-[10px] font-bold text-slate-500 uppercase mb-1 block">Image URL</label>
+            <input id="prod-img" type="text" placeholder="https://..." class="input-field">
+            
+            <button onclick="saveProduct()" class="w-full bg-emerald-600 py-3 rounded-xl font-bold text-xs uppercase hover:bg-emerald-500 transition shadow-lg mt-2">Save Item</button>
+        </div>
+    </div>
+
+    <div id="trash-modal" class="hidden fixed inset-0 modal-bg z-50 flex items-center justify-center">
+        <div class="bg-[#1e222d] p-8 rounded-2xl w-full max-w-2xl border border-slate-700 shadow-2xl relative">
+            <button onclick="closeModal('trash-modal')" class="absolute top-4 right-4 text-slate-500 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-bold uppercase text-red-400"><i class="fa-solid fa-trash mr-2"></i> Deleted Items</h3>
+                <button onclick="emptyTrashBin()" class="bg-red-700 px-4 py-2 rounded font-bold text-xs uppercase hover:bg-red-600">Empty Trash</button>
+            </div>
+            <div id="trash-content" class="max-h-96 overflow-y-auto space-y-3"></div>
+        </div>
+    </div>
+
+    <script>
+        let categories = JSON.parse(localStorage.getItem('jcm_cats')) || [];
+        let trash = JSON.parse(localStorage.getItem('jcm_trash')) || [];
+        let activeCatId = null, editingCatId = null, editingProdId = null, salesChartInstance = null;
+
+        // INIT - Sync with backend but preserve local deletions and HARD DELETE NEW ARRIVALS
+        fetchGlobalData().then(data => {
+            if(data && data.cats && data.cats.length > 0) {
+                // Only use backend data if localStorage is empty (first login)
+                if(categories.length === 0) {
+                    categories = data.cats;
+                }
+                // If localStorage already has categories, keep them (preserve user deletions)
+            }
+            // HARD DELETE NEW ARRIVALS from everywhere
+            categories = categories.filter(c => c.name !== "NEW ARRIVALS");
+            syncData('jcm_cats', categories); // Push cleaned data back to backend
+            renderCategories();
+        });
+
+        // --- VIEW SWITCHING ---
+        function switchView(v) {
+            document.getElementById('inventory-view').classList.add('hidden');
+            document.getElementById('sales-view').classList.add('hidden');
+            
+            if (v === 'sales') {
+                document.getElementById('sales-view').classList.remove('hidden');
+                renderAnalytics();
+            } else {
+                document.getElementById('inventory-view').classList.remove('hidden');
+            }
+        }
+
+        // --- CATEGORY FUNCTIONS ---
+        function renderCategories() {
+            const grid = document.getElementById('categories-grid'); grid.innerHTML = '';
+            
+            if (categories.length === 0) {
+                grid.innerHTML = `<div class="col-span-full text-center py-20 opacity-50"><i class="fa-solid fa-folder-open text-6xl mb-4"></i><p>No Categories Yet</p></div>`;
+                return;
+            }
+
+            categories.forEach(cat => {
+                const count = cat.items.length;
+                const stock = cat.items.reduce((a,b)=>a+parseInt(b.stock||0),0);
+                
+                grid.innerHTML += `
+                    <div onclick="viewCategory(${cat.id})" class="card-style flex flex-col h-64 relative group cursor-pointer">
+                        <div class="relative flex-grow overflow-hidden bg-slate-800">
+                            <img src="${cat.image || 'https://via.placeholder.com/400x200/1e293b/475569?text=NO+IMAGE'}" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 group-hover:scale-110 transition duration-500">
+                            <div class="absolute top-3 right-3 flex gap-2 opacity-0 group-hover:opacity-100 transition duration-300">
+                                <button onclick="event.stopPropagation(); openEditCat(${cat.id})" class="btn-icon bg-slate-900/80 backdrop-blur"><i class="fa-solid fa-pen text-xs"></i></button>
+                                <button onclick="event.stopPropagation(); deleteCategory(${cat.id})" class="btn-icon danger bg-slate-900/80 backdrop-blur"><i class="fa-solid fa-trash text-xs"></i></button>
+                            </div>
+                        </div>
+                        <div class="p-5 bg-[#2d3343]">
+                            <h3 class="font-black text-xl uppercase tracking-tight text-white mb-1">${cat.name}</h3>
+                            <div class="flex gap-3 text-[10px] font-bold text-slate-400 uppercase">
+                                <span class="bg-slate-900/50 px-2 py-1 rounded">${count} Items</span>
+                                <span class="bg-slate-900/50 px-2 py-1 rounded text-emerald-400">${stock} Stock</span>
+                            </div>
+                        </div>
+                    </div>`;
+            });
+            syncData('jcm_cats', categories);
+        }
+
+        function openCatModal() { 
+            editingCatId = null;
+            document.getElementById('cat-modal-title').innerText = "Add Category";
+            document.getElementById('new-cat-name').value = '';
+            document.getElementById('new-cat-img').value = '';
+            document.getElementById('cat-modal').classList.remove('hidden'); 
+        }
+
+        function openEditCat(id) {
+            editingCatId = id;
+            const cat = categories.find(c => c.id === id);
+            document.getElementById('cat-modal-title').innerText = "Edit Category";
+            document.getElementById('new-cat-name').value = cat.name;
+            document.getElementById('new-cat-img').value = cat.image;
+            document.getElementById('cat-modal').classList.remove('hidden');
+        }
+
+        function saveCategory() {
+            const name = document.getElementById('new-cat-name').value;
+            const img = document.getElementById('new-cat-img').value;
+            if(!name) return alert("Name required");
+
+            if (editingCatId) {
+                const cat = categories.find(c => c.id === editingCatId);
+                cat.name = name;
+                cat.image = img;
+            } else {
+                categories.push({ id: Date.now(), name, image: img, items: [] });
+            }
+            
+            renderCategories(); 
+            closeModal('cat-modal');
+        }
+
+        function deleteCategory(id) { 
+            if(confirm("Delete this category and all its items?")) { 
+                const cat = categories.find(c => c.id === id);
+                trash.push({ type: 'category', data: cat, deletedAt: new Date().toLocaleString() });
+                categories = categories.filter(c => c.id !== id);
+                localStorage.setItem('jcm_trash', JSON.stringify(trash));
+                renderCategories(); 
+            } 
+        }
+
+        // --- PRODUCT FUNCTIONS ---
+        function viewCategory(id) { 
+            activeCatId = id; 
+            const cat = categories.find(c => c.id === id); 
+            document.getElementById('active-cat-name').innerText = cat.name; 
+            document.getElementById('categories-view').classList.add('hidden'); 
+            document.getElementById('products-view').classList.remove('hidden'); 
+            renderProducts(); 
+        }
+
+        function renderProducts() {
+            const grid = document.getElementById('products-grid'); grid.innerHTML = '';
+            const cat = categories.find(c => c.id === activeCatId);
+            
+            if(cat.items.length === 0) {
+                grid.innerHTML = '<div class="col-span-full text-center text-slate-500 italic mt-20">This category is empty.</div>';
+                return;
+            }
+
+            cat.items.forEach(item => {
+                const profit = item.sellingPrice - item.boughtPrice;
+                const percentage = item.boughtPrice > 0 ? ((profit / item.boughtPrice) * 100).toFixed(0) : 0;
+                
+                // Low Stock Logic
+                const isLow = parseInt(item.stock) <= 10;
+                const stockColor = isLow ? 'text-red-500' : 'text-emerald-400';
+                const stockIcon = isLow ? '<i class="fa-solid fa-triangle-exclamation mr-1 animate-pulse"></i>' : '';
+
+                grid.innerHTML += `
+                    <div class="card-style p-5 group relative">
+                        <div class="h-40 bg-slate-800 rounded-2xl mb-4 overflow-hidden relative group-hover:shadow-lg transition">
+                            <img src="${item.image || 'https://via.placeholder.com/300/1e293b/475569?text=ITEM'}" class="w-full h-full object-cover">
+                            <div class="absolute top-2 right-2 bg-black/70 backdrop-blur px-2 py-1 rounded text-[9px] font-bold text-white border border-white/10">
+                                ${percentage}% MARGIN
+                            </div>
+                        </div>
+                        <div class="flex justify-between items-start mb-2">
+                            <div>
+                                <h3 class="font-black uppercase text-sm text-white truncate w-32">${item.name}</h3>
+                                <p class="text-emerald-400 font-black italic text-xl mt-1">₱${item.sellingPrice}</p>
+                            </div>
+                        </div>
+                        <div class="flex justify-between items-center text-[10px] font-black uppercase border-t border-slate-700/50 pt-3 mt-2">
+                            <div class="flex gap-2">
+                                <button onclick="openEditProd(${item.id})" class="btn-icon"><i class="fa-solid fa-pen text-xs"></i></button>
+                                <button onclick="deleteProduct(${item.id})" class="btn-icon danger"><i class="fa-solid fa-trash text-xs"></i></button>
+                            </div>
+                            <span class="${stockColor} bg-slate-900/50 px-2 py-1 rounded border border-white/5">${stockIcon} Stock: ${item.stock}</span>
+                        </div>
+                    </div>`;
+            });
+        }
+
+        // --- NEW: DELIVERY IMPORT FUNCTIONS ---
+        function populateDeliveryDropdown() {
+            const deliverData = JSON.parse(localStorage.getItem('jcm_deliveries')) || {};
+            const select = document.getElementById('delivery-import');
+            
+            // Clear existing options except the first one
+            select.innerHTML = '<option value="">-- Select Recently Arrived Item --</option>';
+
+            let recentItems = [];
+
+            // Loop through all dates in deliveries
+            Object.keys(deliverData).sort().reverse().forEach(date => {
+                const dayData = deliverData[date];
+                if(dayData.items && dayData.items.length > 0) {
+                    dayData.items.forEach(item => {
+                        recentItems.push({
+                            name: item.name,
+                            qty: item.qty,
+                            date: date,
+                            fullData: item
+                        });
+                    });
+                }
+            });
+
+            // Limit to last 20 items to keep it clean
+            recentItems.slice(0, 20).forEach((item, index) => {
+                const option = document.createElement('option');
+                option.value = index; 
+                option.text = `[${item.date}] ${item.name} (Qty: ${item.qty})`;
+                select.appendChild(option);
+            });
+            
+            // Store the array globally so we can access it on change
+            window.recentDeliveryCache = recentItems;
+        }
+
+        function importFromDelivery() {
+            const index = document.getElementById('delivery-import').value;
+            if(index === "") return;
+
+            const item = window.recentDeliveryCache[index];
+            
+            // Auto-fill the fields
+            document.getElementById('prod-name').value = item.name;
+            document.getElementById('prod-stock').value = item.qty; // Fills stock with delivery count
+            
+            // Visual feedback
+            document.getElementById('prod-name').classList.add('border-emerald-500');
+            setTimeout(() => document.getElementById('prod-name').classList.remove('border-emerald-500'), 1000);
+        }
+
+        function openProdModal() { 
+            editingProdId = null;
+            document.getElementById('prod-modal-title').innerText = "Add Item";
+            document.getElementById('prod-modal').classList.remove('hidden');
+            ['prod-name','prod-buy','prod-sell','prod-stock','prod-img'].forEach(id => document.getElementById(id).value = '');
+            
+            // Trigger the dropdown population
+            populateDeliveryDropdown();
+        }
+
+        function openEditProd(id) {
+            editingProdId = id;
+            const cat = categories.find(c => c.id === activeCatId);
+            const item = cat.items.find(i => i.id === id);
+            document.getElementById('prod-modal-title').innerText = "Edit Item";
+            document.getElementById('prod-name').value = item.name;
+            document.getElementById('prod-buy').value = item.boughtPrice;
+            document.getElementById('prod-sell').value = item.sellingPrice;
+            document.getElementById('prod-stock').value = item.stock;
+            document.getElementById('prod-img').value = item.image || '';
+            document.getElementById('prod-modal').classList.remove('hidden');
+            
+            // Trigger the dropdown population (even in edit, might want to update stock)
+            populateDeliveryDropdown();
+        }
+
+        function saveProduct() {
+            const cat = categories.find(c => c.id === activeCatId);
+            const name = document.getElementById('prod-name').value;
+            const buy = parseFloat(document.getElementById('prod-buy').value);
+            const sell = parseFloat(document.getElementById('prod-sell').value);
+            const stock = parseInt(document.getElementById('prod-stock').value);
+            const img = document.getElementById('prod-img').value;
+
+            if(!name) return alert("Name required");
+
+            if(editingProdId) {
+                const idx = cat.items.findIndex(i => i.id === editingProdId);
+                cat.items[idx] = { ...cat.items[idx], name, boughtPrice: buy, sellingPrice: sell, stock, image: img };
+            } else {
+                cat.items.push({ id: Date.now(), name, boughtPrice: buy, sellingPrice: sell, stock, image: img });
+            }
+            
+            syncData('jcm_cats', categories);
+            renderProducts();
+            closeModal('prod-modal');
+        }
+
+        function deleteProduct(id) {
+            if(confirm("Delete item? It will go to trash.")) {
+                const cat = categories.find(c => c.id === activeCatId);
+                const item = cat.items.find(i => i.id === id);
+                trash.push({ type: 'product', categoryId: activeCatId, data: item, deletedAt: new Date().toLocaleString() });
+                cat.items = cat.items.filter(i => i.id !== id);
+                localStorage.setItem('jcm_trash', JSON.stringify(trash));
+                syncData('jcm_cats', categories);
+                renderProducts();
+            }
+        }
+
+        function openTrashBin() {
+            document.getElementById('trash-modal').classList.remove('hidden');
+            renderTrash();
+        }
+
+        function renderTrash() {
+            const trashContent = document.getElementById('trash-content');
+            trashContent.innerHTML = '';
+            
+            if(trash.length === 0) {
+                trashContent.innerHTML = '<p class="text-center text-slate-500 py-8">Trash is empty</p>';
+                return;
+            }
+
+            trash.forEach((item, idx) => {
+                const name = item.type === 'category' ? item.data.name : item.data.name;
+                const type = item.type === 'category' ? 'Category' : 'Product';
+                trashContent.innerHTML += `
+                    <div class="bg-slate-800/50 p-4 rounded-lg border border-red-500/30 flex justify-between items-center">
+                        <div>
+                            <p class="font-bold">${type}: <span class="text-red-400">${name}</span></p>
+                            <p class="text-xs text-slate-500">Deleted ${item.deletedAt}</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="restoreFromTrash(${idx})" class="bg-emerald-600 px-4 py-2 rounded font-bold text-xs hover:bg-emerald-500">Restore</button>
+                            <button onclick="permanentlyDelete(${idx})" class="bg-red-600 px-4 py-2 rounded font-bold text-xs hover:bg-red-500">Delete Forever</button>
+                        </div>
+                    </div>`;
+            });
+        }
+
+        function restoreFromTrash(idx) {
+            const item = trash[idx];
+            if(item.type === 'category') {
+                categories.push(item.data);
+                syncData('jcm_cats', categories);
+                renderCategories();
+            } else {
+                const cat = categories.find(c => c.id === item.categoryId);
+                if(cat) {
+                    cat.items.push(item.data);
+                    syncData('jcm_cats', categories);
+                    renderProducts();
+                }
+            }
+            trash.splice(idx, 1);
+            localStorage.setItem('jcm_trash', JSON.stringify(trash));
+            renderTrash();
+        }
+
+        function permanentlyDelete(idx) {
+            if(confirm("Permanently delete this item? This cannot be undone.")) {
+                trash.splice(idx, 1);
+                localStorage.setItem('jcm_trash', JSON.stringify(trash));
+                renderTrash();
+            }
+        }
+
+        function emptyTrashBin() {
+            if(confirm("Permanently delete ALL items in trash? This cannot be undone.")) {
+                trash = [];
+                localStorage.setItem('jcm_trash', JSON.stringify(trash));
+                renderTrash();
+            }
+        }
+
+        // --- COMMON UTILS ---
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+        function backToCategories() { activeCatId = null; document.getElementById('categories-view').classList.remove('hidden'); document.getElementById('products-view').classList.add('hidden'); renderCategories(); }
+        function openGlobalAnalytics() { activeCatId = null; switchView('sales'); }
+        function returnFromAnalytics() { 
+            if(activeCatId) { 
+                switchView('inventory');
+                document.getElementById('categories-view').classList.add('hidden');
+                document.getElementById('products-view').classList.remove('hidden');
+            } else { 
+                switchView('inventory'); 
+                backToCategories();
+            } 
+        }
+
+        // --- ANALYTICS ---
+        function renderAnalytics() {
+            const grid = document.getElementById('sales-tables-grid');
+            grid.innerHTML = '';
+            let barLabels = [], costData = [], revenueData = [];
+            const activeCat = categories.find(c => c.id === activeCatId);
+            const title = activeCat ? activeCat.name.toUpperCase() + " ANALYSIS" : "GLOBAL STORE ANALYTICS";
+            document.getElementById('sales-cat-title').innerText = title;
+            
+            const dataSource = activeCat ? [activeCat] : categories;
+            let totalProfitSum = 0;
+
+            dataSource.forEach(cat => {
+                const name = cat.name.toUpperCase();
+                const cost = cat.items.reduce((acc, i) => acc + (i.stock * i.boughtPrice), 0);
+                const rev = cat.items.reduce((acc, i) => acc + (i.stock * i.sellingPrice), 0);
+                const profit = rev - cost;
+                totalProfitSum += profit;
+
+                barLabels.push(name);
+                costData.push(cost);
+                revenueData.push(rev);
+
+                grid.innerHTML += `
+                    <div class="card-style p-6 bg-slate-800/40">
+                        <h3 class="text-[10px] font-black mb-4 uppercase text-blue-400 tracking-widest truncate">${name}</h3>
+                        <div class="text-[10px] space-y-2">
+                            <div class="flex justify-between text-slate-500 italic"><span>Investment:</span><span>₱${cost.toLocaleString()}</span></div>
+                            <div class="flex justify-between text-white font-bold"><span>Revenue:</span><span>₱${rev.toLocaleString()}</span></div>
+                            <div class="flex justify-between text-emerald-400 font-bold border-t border-white/10 pt-1"><span>Profit:</span><span>₱${profit.toLocaleString()}</span></div>
+                        </div>
+                    </div>`;
+            });
+
+            document.getElementById('sales-grand-total').innerText = "₱" + totalProfitSum.toLocaleString();
+            
+            const ctx = document.getElementById('liveSalesChart').getContext('2d');
+            if (salesChartInstance) salesChartInstance.destroy();
+            salesChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: { labels: barLabels, datasets: [{ label: 'Cost', data: costData, backgroundColor: '#334155', borderRadius: 6 }, { label: 'Revenue', data: revenueData, backgroundColor: '#4f46e5', borderRadius: 6 }] },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' } }, x: { grid: { display: false } } } }
+            });
+        }
+    </script>
+</body>
+</html>
